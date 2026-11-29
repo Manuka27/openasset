@@ -7,10 +7,12 @@ type Transaction = Prisma.TransactionClient;
 type Directory = "category" | "location";
 type AssetInput = z.output<typeof assetInput>;
 
-export async function transaction<T>(db: PrismaClient, work: (tx: Transaction) => Promise<T>): Promise<T> {
+export async function transaction<T>(
+  db: PrismaClient, work: (tx: Transaction) => Promise<T>, options?: { maxWait?: number; timeout?: number },
+): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await db.$transaction(work, { isolationLevel: "Serializable" });
+      return await db.$transaction(work, { ...options, isolationLevel: "Serializable" });
     } catch (error) {
       if (!hasCode(error, "P2034") || attempt >= 3) throw error;
     }

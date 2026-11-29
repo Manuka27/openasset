@@ -9,6 +9,7 @@
     "build": "next build",
     "start": "next start --hostname 0.0.0.0",
     "db:migrate": "prisma migrate deploy",
+    "db:neon": "node --import tsx scripts/neon-migrate.ts",
     "admin:bootstrap": "node --import tsx scripts/bootstrap-admin.ts",
     "lint": "eslint",
     "test": "node --import tsx --test --test-isolation=none tests/*.test.ts"

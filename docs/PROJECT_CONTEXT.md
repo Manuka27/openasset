@@ -17,7 +17,7 @@ OpenAsset is an open-source Asset and Inventory Management System and a hands-on
 
 ## Current status and next action
 
-- The active branch is `feature/dashboard-data`. Preserve all uncommitted work, including the inventory and authentication code.
+- The active branch is `main` at the reviewed PR #2 merge. Preserve the uncommitted Vercel and Neon preparation changes. The local application still uses its existing `.env` and PostgreSQL database.
 - On 2026-11-26, verified the TypeScript fix in `saveDirectory` after restoring dependencies and generating Prisma Client 7.10.1. TypeScript, ESLint, and Prisma schema validation each exited with code 0.
 - Docker Desktop Engine 29.9.3 is reachable from WSL. The private, Git-ignored `.env` passed Compose validation and keeps demo seeding disabled.
 - Step 60 completed on 2026-11-26. Started only the PostgreSQL 17 service after confirming its container and volume names were unused. `openasset-db-1` reported healthy, and an authenticated read-only query reached the `openasset` database through `127.0.0.1:5432`. The new `openasset_openasset-db` volume is mounted at `/var/lib/postgresql/data`. Windows C: had 6.0 GiB free after startup.
@@ -40,7 +40,7 @@ OpenAsset is an open-source Asset and Inventory Management System and a hands-on
 - The premium UI now covers the login, dashboard and all workspace modules. It includes a responsive shell, browser-persisted themes, live PostgreSQL charts, accessible forms, loading states, and original sign-in art. See the [UI guide](UI_DESIGN.md) for design and asset details.
 - Step 74 passed on 2026-11-26. TypeScript, ESLint, Prisma validation and the production build exited 0. The automated suite passed all 12 tests. Chromium verified the core workflows and layout at 375, 768, 1366 and 1920 pixels. Password rotation keeps the active browser signed in and revokes other sessions.
 - The test container was removed after the run. The main database is healthy on its original volume with 12 assets, 3 assignments, 1 user, 2 applied migrations and zero browser QA assets. The persistent PostgreSQL backup checksum passed.
-- **Next action** — Run `npm run dev`, sign in privately at `http://localhost:3000/login` and review the redesigned workspace in your usual browser. Then continue with the React props lesson in the [walkthrough](IMPLEMENTATION_WALKTHROUGH.md).
+- **Next action** — Review the Vercel deployment release on `feature/vercel-neon-deployment` and obtain approval to commit and push. A separate read-only Neon post-check verified both reviewed migrations and exactly one administrator with one Better Auth credential on `openasset-staging` → `production` → `neondb`. Vercel project setup and the first hosted release require separate approval. See the [Vercel and Neon guide](DEPLOYMENT_GUIDE.md).
 
 ## Development roadmap
 
