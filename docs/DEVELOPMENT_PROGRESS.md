@@ -58,3 +58,34 @@ The reviewed migration passed isolated testing in Step 72 and was applied to the
 - Added an npm override limited to `@prisma/config@7.10.1` and changed only the Effect entry in the lockfile. A clean `npm ci` resolved `effect@3.22.1`. Prisma CLI, Client, config, and adapter stayed at `7.10.1`. The original three high audit entries shared one Effect advisory. [Effect advisory](https://github.com/Effect-TS/effect/security/advisories/GHSA-7589-6fvf-x4pw)
 - `npm audit --omit=dev` returned zero vulnerabilities. Full `npm audit` exited 1 with seven moderate entries in the ESLint dependency tree from the `minimatch` advisory, with zero high or critical entries. These findings require a separate development dependency review.
 - Prisma generation and validation, TypeScript, ESLint, and the production build passed from the clean install. Both migrations applied on a fresh disposable PostgreSQL 17 instance. All 12 tests passed with zero skips, including authentication, bootstrap, permissions, inventory, and concurrent issue and return coverage. An authenticated HTTP smoke test also passed for sign-in, the secure session cookie, Dashboard, Assets, and assignment history. The main database was untouched.
+
+## Vercel and Neon read-only verification
+
+- Prepared Vercel builds for Node.js 24 with Prisma generation, pooled Neon runtime connections, and preview database guards. Direct migration and administrator commands require private local input and explicit endpoint confirmation. The Railway configuration is archived.
+- The first Neon verifier rejected cell hostnames, then used a PostgreSQL backend statistic to check client TLS. It now checks DNS, port 5432, and TLS on the authenticated client socket. Offline tests covered cell hostnames, certificate matching, unsafe targets, and credential-free failure classification. WSL resolves public Neon DNS and has an IPv4 default route. The exact Neon endpoint, database identity, record counts and migration state await a fresh private connection attempt.
+- Rechecked Prisma generation and validation, TypeScript, ESLint, both credential-free Vercel-mode builds, and all 14 tests. The database suite used a disposable copy of the schema without applying migrations or copying records. The local `.env` checksum matched.
+- Database writes, Git publication, administrator creation, and Vercel deployment remain separate approval steps. [Deployment guide](DEPLOYMENT_GUIDE.md)
+
+## Neon migration approval checkpoint
+
+- The saved read-only verification confirmed TLS 1.3, authentication as `neondb_owner`, an empty `neondb`, and the two reviewed migrations pending on `openasset-staging` → `production`. The migration operator pins the verified hostname and SHA-256 checksums and repeats the empty-database check before the approved write. Private operator input and the migration result are pending.
+- A fresh temporary install passed `npm ci`, Prisma generation and validation, TypeScript, ESLint, a Vercel production-mode build, and all 14 tests including disposable PostgreSQL and local HTTP. The production audit returned zero vulnerabilities. The local `.env` was preserved, and schema-only test setup copied no records.
+- The approved Neon migration completed successfully. The credential-free receipt confirmed both reviewed checksums, an up-to-date Prisma status, 11 empty application tables, 11 primary keys, 11 foreign keys, and 38 indexes. Employee lifecycle fields, return conditions, and the unique open-assignment constraint passed verification. The local `.env` checksum still matches. Creating the first administrator is pending separate approval.
+
+## WSL Neon connection repair · 2026-11-29
+
+- The verified Neon endpoint resolved to IPv4 and IPv6. WSL returned `ENETUNREACH` for IPv6. Node abandoned its IPv4 attempts after about 250 ms, while direct IPv4 connections from Node and Python took about 310–335 ms. The private operator now prefers IPv4 with automatic family switching disabled and allows one retry for transient read-only connection failures. Credential-free TLS 1.3 negotiation and hostname verification passed. The approved administrator bootstrap awaits private input.
+
+## Step 90 · Administrator bootstrap diagnosis
+
+- The failed child process exited after the private prompts. The operator retained the exit code and discarded the child’s error details, so the exact Neon failure is unknown. The saved read-only PostgreSQL post-check verified TLS 1.3, two applied migrations and zero User and Account records.
+- Reproduced Prisma `P2028` by adding 2.4 seconds of connection delay to a disposable PostgreSQL instance. The revised CLI passed with bounded connection and transaction timeouts. It uses a read-only preflight for database identity, User and Account counts, and table permissions, and reports fixed phase and error codes.
+- A disposable TLS fixture verified hidden prompts, rejection of invalid input, one administrator with one credential, and duplicate rejection. Invalid credentials produced `P1000` and an untrusted certificate produced `P1011`. TypeScript, ESLint and Prisma 7.10.1 validation passed.
+- All 15 automated tests passed, including Better Auth sign-in, concurrent initialization, PostgreSQL inventory workflows and local HTTP route protection. The production Webpack build passed after the local environment blocked Turbopack’s worker from binding to a port. The Git release files passed whitespace and secret scans. The index remains empty and the local `.env` checksum matches.
+
+## Step 91 · Vercel release review
+
+- The credential-free administrator receipt recorded a separate read-only Neon connection over verified TLS 1.3. It confirmed both reviewed migration checksums, exactly one verified administrator and one linked Better Auth credential, and zero demo or inventory records on `openasset-staging` → `production` → `neondb`.
+- A clean `npm ci`, Prisma generation and validation, TypeScript, ESLint, and the Vercel-mode Turbopack production build passed. All 15 tests passed with disposable PostgreSQL and local HTTP. The production dependency audit found zero vulnerabilities.
+- A synthetic configuration check confirmed that Better Auth accepts the canonical HTTPS origin, enables secure cookies, disables signup, and rejects preview database access even when given a production-shaped URL. The actual Vercel domain and hosted sign-in remain to be verified after deployment approval.
+- Local branch `feature/vercel-neon-deployment` starts from the verified GitHub `main` commit. The next approval covers committing and pushing the release and opening the pull request. Merge and Vercel deployment require separate approval. The local `.env` checksum matches.

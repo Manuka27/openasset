@@ -1,90 +1,83 @@
-# OpenAsset deployment guide
+# OpenAsset deployment on Vercel and Neon
 
-Steps 79–80 · Deployment audit and preparation on 2026-11-27
+Step 86 prepares a personal learning demo on Vercel Hobby and Neon Free. The cloud database starts empty. The WSL application, Compose database, and local `.env` keep their existing settings. [Vercel Hobby plan](https://vercel.com/docs/plans/hobby)
 
-## 1. What is ready
+Vercel hosts the Next.js app, and Neon stores its records. Think of Vercel as the Power Apps environment and Neon as its separate data source. Local database එක වෙනස් වෙන්නේ නැහැ. Cloud demo එකට වෙනම database connection එකක් තියෙනවා.
 
-| Area | Finding |
+## 1. Confirm the target before connecting
+
+| Setting | Expected target |
 | --- | --- |
-| Git and GitHub | The application release is on `feature/dashboard-data` in PR #2 into `main`. The CI workflow should pass on the PR before merging an approved commit for Railway. |
-| Next.js | Next.js 16.4.6 uses `next build` and `next start`. Cache Components, partial prefetching and the Tailwind Turbopack loader are configured. Step 80 passed a production build without database or auth credentials, a start check on an assigned `PORT`, and all 12 tests on disposable PostgreSQL. Railway is the next environment to verify. |
-| Prisma | Prisma 7.10.1 generates into the Git-ignored `src/generated/prisma`. Both `npm run dev` and `npm run build` generate it before compiling. The two reviewed migrations create the application schema and add employee and assignment lifecycle fields and indexes. |
-| PostgreSQL | The app uses Prisma's PostgreSQL adapter. Railway web and migration processes need a reachable database with the migrated `public` schema. WSL's Compose service and loopback URL are for local development. |
-| Authentication | The public API accepts sign-in and sign-out. Use the private `npm run admin:bootstrap` command to create the first administrator after migrating an empty Railway database. |
-| Secrets | The private `.env` is ignored and untracked. A filename check found no tracked environment files, private-key files or dumps among the inspected local Git history paths. A narrow working-tree check found no common private-key, GitHub token or AWS access-key signatures. Review staged content before publishing, including other kinds of secrets. |
+| GitHub repository | `Manuka27/openasset` |
+| Vercel production branch | `main`, after the prepared source is reviewed and published |
+| Neon project | `openasset-staging` |
+| Neon branch | `production` within that demo project |
+| Neon database | `neondb` |
+| Region | Neon AWS US East 1 and Vercel `iad1` |
 
-Think of GitHub as the versioned solution, Railway as the hosted app environment, and PostgreSQL as the separate data store. Power Apps solution එක deploy කළා වගේ, GitHub එකෙන් code version එක Railway වෙත යනවා. Database එකට වෙනම connection එකක් තියෙනවා.
+In the Neon dashboard, open **Connect** and verify the project, branch, database, and role. A pooled hostname contains `-pooler` before the region. A direct hostname omits `-pooler`. Confirm the endpoints refer to the same Neon branch and keep the SSL options from Neon. The local operator commands verify URL format, region, database, and endpoint type. The dashboard selection establishes which Neon project and branch you are authorizing. [Neon Prisma connection guide](https://github.com/neondatabase/website/blob/main/content/docs/guides/prisma.md) · [Vercel regions](https://vercel.com/docs/regions)
 
-## 2. Prepare GitHub after approval
+## 2. Set Production environment variables after approval
 
-- [ ] Run `git status --short --branch`, `git diff`, and `git ls-files --others --exclude-standard`. Review the new source, `package-lock.json`, `prisma.config.ts`, `prisma/schema.prisma`, both migration directories, static assets, tests, and docs.
-- [ ] Confirm `git check-ignore .env .env.production src/generated/prisma/client.ts` and `git ls-files -- .env '.env.*'`. The sample `.env.example` uses local placeholders. Keep dumps, private keys, provider credentials and diagnostic logs outside the repository. The ignore rules cover common dump and key extensions, local tool state, and `backups/`. Reviewed Prisma migration SQL remains eligible to commit.
-- [ ] After reviewing the files and having approval to stage them, use the allowlist below. Review the staged file list and run a secret scan before committing. Ignore rules can be bypassed by force-adding files. If you discover a real secret in a published commit, rotate it and handle history cleanup separately.
+In Vercel, select the Next.js framework preset, the repository root, Node.js **24.x**, and the `main` production branch. Keep Vercel system environment variables exposed so the runtime can identify its deployment environment. `vercel.json` selects `iad1`, runs `npm ci`, and runs `npm run build`. The build runs `prisma generate` via `prebuild`. Vercel runs Next.js directly through its framework integration. The `npm start` command remains available for self-hosted and local checks. [Vercel build settings](https://vercel.com/docs/builds/configure-a-build) · [Vercel system variables](https://vercel.com/docs/environment-variables/system-environment-variables)
 
-  ```sh
-  git add -- .gitignore .env.example AGENTS.md README.md compose.yaml package.json package-lock.json prisma.config.ts railway.toml docs prisma public/openasset-equipment.webp scripts/bootstrap-admin.ts src tests
-  git diff --cached --name-status
-  git diff --cached --check
-  git diff --cached
-  git commit -m "Prepare OpenAsset for Railway deployment"
-  ```
+Go to **Project → Settings → Environment Variables**. Select **Production only** for all three variables. Mark the database URL and auth secret **Sensitive**. [Vercel sensitive variables](https://vercel.com/docs/environment-variables/sensitive-environment-variables)
 
-- [ ] Push the reviewed branch with `git push -u origin feature/dashboard-data`. Open a pull request into `main` and review the file list and checks. After approval, merge the PR and note the commit SHA Railway should deploy. A separate reviewed branch can serve as a staging deployment source.
-
-### CI on pull requests
-
-The [CI workflow](../.github/workflows/ci.yml) runs for pull requests into `main` and pushes to `main` or `feature/**`. In PR #2, open **Checks** and wait for **CI / Checks** to pass before merging. The job uses Node.js 24, runs the clean install and build, then applies the reviewed migrations to a new PostgreSQL 17 service named `openasset_test`. It starts the app on the runner's loopback interface and runs the HTTP and database tests with disposable credentials. GitHub removes the service when the job ends. [GitHub PostgreSQL service containers](https://docs.github.com/en/actions/tutorials/use-containerized-services/create-postgresql-service-containers)
-
-### Dependency security
-
-The npm override pins Effect to `3.22.1` only under `@prisma/config@7.10.1`. Prisma CLI, Client, and the PostgreSQL adapter remain at `7.10.1`. A clean install and the production-only audit verified that GHSA-7589-6fvf-x4pw is cleared, and both migrations and the 12-test suite passed with disposable PostgreSQL. Full `npm audit` still reports seven moderate entries in the development ESLint dependency tree, all linked to a `minimatch` advisory. Run both audits before release and review new or remaining findings. Remove the override when an aligned Prisma release includes patched Effect, then regenerate the lockfile and repeat the release checks. [Effect advisory](https://github.com/Effect-TS/effect/security/advisories/GHSA-7589-6fvf-x4pw) · [Prisma dependency issue](https://github.com/prisma/orm/issues/31125)
-
-## 3. Create the Railway services after approval
-
-1. Sign in to Railway and connect GitHub. Grant the Railway GitHub integration access to `Manuka27/openasset`.
-2. Create a Railway project or a separate staging environment for the rehearsal. On the canvas, choose **New → Database → PostgreSQL**. Keep the database private and verify its persistent volume. Prefer the same PostgreSQL major version as local development, 17, or rehearse with the exact version Railway provisions.
-3. Add a GitHub Repository service and select `Manuka27/openasset`. Choose **Add variables** when prompted so you can configure the first deployment. In service settings, choose the reviewed trigger branch and keep the repository root as the app root. Use Railpack. For production, connect the approved `main` branch and verify the intended SHA. Keep staging and production on separate PostgreSQL services with separate secrets. [Railway quick start](https://docs.railway.com/quick-start) · [PostgreSQL service](https://docs.railway.com/databases/postgresql) · [GitHub deployment settings](https://docs.railway.com/deployments/github-autodeploys)
-4. Under **Settings → Networking → Public Networking**, generate a domain for the web service when authorized to expose it. Use that HTTPS origin in the web service variables. Keep the database on Railway's private network. [Railway domains](https://docs.railway.com/networking/domains/working-with-domains)
-
-### Web service variables
-
-| Variable | Value |
+| Name | Where the value comes from |
 | --- | --- |
-| `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` if the database service is called `Postgres`. Use Railway's reference picker for a different service name. Verify the reference resolves to the private database in this environment. Use the direct PostgreSQL connection for migrations. Preserve the provider's TLS settings and verify them in staging. |
-| `BETTER_AUTH_URL` | The exact canonical HTTPS origin, such as `https://openasset-staging.up.railway.app`. Use the production domain in production, with no path. |
-| `BETTER_AUTH_SECRET` | A unique server-side secret for each environment. Run `openssl rand -hex 32` privately and paste the result directly into Railway Variables. Keep it stable across deploys and replicas. Use no `NEXT_PUBLIC_` prefix for database or auth secrets. |
-| `RAILPACK_NODE_VERSION` | `24` selects the Node 24 line tested locally and supported by Prisma 7. Verify the resolved version in build logs. |
-| `RAILPACK_NODE_NPM_INSTALL` | `npm ci --include=dev` explicitly installs from the lockfile with the build tools. Leave `NODE_ENV` unset as a manual service override so Railpack and Next.js can manage their install and runtime phases. |
-| `PORT` | Railway supplies it. The `next start` command below reads it. |
-| `OPENASSET_DEMO_SEED` | Leave unset or set `false`. Leave demo passwords, `TEST_DATABASE_URL`, `OPENASSET_TEST_URL`, and local Compose variables out of the web service. |
+| `DATABASE_URL` | Neon’s pooled URL for the intended `neondb` branch. Use a runtime role limited to application reads and writes when you have provisioned one. |
+| `BETTER_AUTH_URL` | The one canonical HTTPS origin shown under Vercel Domains. Enter the origin only, without a path, and sign in through that hostname. |
+| `BETTER_AUTH_SECRET` | Generate a unique random value with `openssl rand -hex 32` in a private terminal. Save it directly in Vercel and keep it stable across deployments. |
 
-OpenAsset requires a single canonical HTTPS origin in production and enables secure cookies. Better Auth trusts that origin by default. Leave `BETTER_AUTH_TRUSTED_ORIGINS` unset. Sessions use the PostgreSQL adapter and expire after 24 hours, with the existing one-hour update interval. [Better Auth security](https://better-auth.com/docs/reference/security) · [Railway variable reference](https://docs.railway.com/variables/reference) · [Railpack Node settings](https://railpack.com/languages/node/) · [Prisma runtime requirements](https://www.prisma.io/docs/orm/v7/reference/system-requirements)
+Keep the direct URL with the operator. The private CLI prompts accept it in memory and pass it only to the requested operation. There is no direct URL variable to add on Vercel. Keep the local Compose values, demo passwords, test variables, and `BETTER_AUTH_TRUSTED_ORIGINS` out of the project settings. Keep these secrets out of Git, chat, and any `NEXT_PUBLIC_` variable.
 
-### Build, migrate and start
+**Preview isolation.** Leave the three production values unassigned to Preview and Development. The runtime blocks database calls on Vercel previews and refuses Neon access when Vercel metadata is missing. Prisma CLI configuration clears the datasource on Vercel, and the operator commands refuse to run there. Previews can render static screens and check the build. Use local or CI disposable PostgreSQL for authenticated workflow tests. Preview Branch එකට production database credentials දෙන්න එපා.
 
-Railway reads these settings from `railway.toml` at the repository root.
+## 3. Verify the Neon migration checkpoint
 
-| Railway setting | Value |
-| --- | --- |
-| Build command | `npm run build` runs `prisma generate` through `prebuild` and then runs `next build`. |
-| Pre-deploy command | `npm run db:migrate` runs `prisma migrate deploy`. |
-| Start command | `npm start` runs `next start --hostname 0.0.0.0` on Railway's `PORT`. |
-| Healthcheck path | `/login` for the first rehearsal. It checks that Next.js serves the page. Verify database and auth separately after deployment. |
+For the OpenAsset demo, both reviewed migrations are already applied on `openasset-staging` → `production` → `neondb`. Continue to the release review in section 5. The setup below documents the process for a fresh database.
 
-The build generates code from the schema. The pre-deploy command applies the checked-in migrations from inside Railway's private network and blocks the release if it fails. The PostgreSQL role used by pre-deploy must be able to create and alter the schema objects. OpenAsset currently reads the same `DATABASE_URL` for migrations and app traffic. Before a production release, plan separate migration and least-privilege runtime credentials and verify that both connection paths work. Railway starts the web server after pre-deploy succeeds. [Build and start settings](https://docs.railway.com/builds/build-and-start-commands) · [Pre-deploy commands](https://docs.railway.com/deployments/pre-deploy-command) · [Healthchecks](https://docs.railway.com/deployments/healthchecks)
+Run these commands from the project root in a private local terminal, using the reviewed source. The new Neon target is the only intended target for these commands. No step here requires changing `.env`.
 
-## 4. First admin and first deployment
+```sh
+npm ci
+npx --no-install prisma generate
+npm run db:neon -- status
+```
 
-- [ ] The demo seed requires explicit opt-in, `NODE_ENV=development`, and a loopback `openasset` database. The demo admin is `admin@openasset.example`, and its password is supplied privately and hashed. Leave public signup disabled, use a new named hosted administrator and unique password, and start the Railway database empty of local demo data.
-- [ ] Click **Deploy** only after approving the settings and migrations for the selected environment. Follow the build logs for Prisma generation and the Next.js build. Check the deployment logs for migration success and HTTP health. If migration fails, inspect the error and target before retrying. Keep `prisma db push`, `prisma migrate dev`, resets and demo seeding out of deployment commands.
-- [ ] After the approved deployment and migration, open a private interactive shell from the linked Railway project using `railway ssh --service <web-service> --environment <environment>`. Register your SSH key if Railway prompts for it. From the deployed app directory, run `npm run admin:bootstrap`. Type the displayed private hostname and database to confirm the target, then enter the first admin's name, email and password. Both password prompts are hidden. Use a unique password from your password manager and enter it only in the terminal. [Railway SSH](https://docs.railway.com/cli/ssh)
-- [ ] The command requires a private Railway database URL and an empty user table. It stores a Better Auth password hash and credential in the same serializable transaction as the administrator. Concurrent and repeated runs are rejected after the first success. Use the authenticated Users screen for future accounts.
-- [ ] Confirm `/login` serves over HTTPS and anonymous requests to `/dashboard` and `/assets` go to login. After running the approved private bootstrap, sign in, reload to confirm the session, open Assets and Assignments, and sign out. In staging, exercise issue and return, role restrictions, and CSV export with fictional test records. Check that both migrations show as applied with `npx --no-install prisma migrate status` from a session with the Railway private database configuration.
+1. Confirm the selected `neondb` has an empty application schema in Neon's Tables view. Copy the direct connection string from the confirmed Neon dashboard selection with **Connection pooling off**. Paste it only into the hidden prompt. Type the displayed `status` command confirmation with the reviewed endpoint and database. An empty database should report pending migrations and the status command may exit nonzero. Unexpected tables, history, or an unexpected target need review before proceeding.
+2. After approving the schema change, run `npm run db:neon -- deploy`. Enter the direct URL again and type the displayed `deploy` confirmation. The command runs `prisma migrate deploy` using that connection only. It reports migration names and approved status lines without printing raw connection errors. Check that `20261126080258_init` and `20261126110000_employee_and_assignment_lifecycle` apply successfully. `prisma migrate dev`, `db push`, resets and seeds belong outside this procedure.
+3. Run `npm run db:neon -- status` again. Expect Prisma to report the schema up to date. Resolve a failure before enabling the Vercel deployment. [Prisma production migration guidance](https://www.prisma.io/docs/orm/v7/prisma-client/deployment/deploy-database-changes-with-prisma-migrate)
 
-## 5. Backups, recovery and later updates
+### Read-only connection troubleshooting
 
-- [ ] In the PostgreSQL service **Backups** tab, enable a schedule appropriate to how much recent data you can afford to lose. Verify the plan and retention before relying on it. Take a manual backup before risky migrations. For an independent copy, use `pg_dump --format=custom` from an authorized client with private connectivity and credentials. Store it encrypted outside Git and verify a restore into a separate database. The verified WSL backup covers the local database. Railway needs its own backups. [Railway volume backups](https://docs.railway.com/volumes/backups) · [Point-in-time recovery](https://docs.railway.com/volumes/point-in-time-recovery)
-- [ ] Rehearse restoring to a separate environment, check record counts and migration history, then test sign-in and core workflows. A Railway app rollback changes the deployed app version. PostgreSQL schema and records need a separate recovery plan. Prefer compatible migrations so the previous app version can run while a release is repaired. [Railway rollback](https://docs.railway.com/deployments/deployment-actions)
-- [ ] For each update, open a feature branch and pull request, run the local checks from the README, and confirm **CI / Checks** passes. Deploy the reviewed commit to staging. Review any new migration and the backup before production. With autodeploy disabled, use **Deploy Latest Commit** after approval. If you later enable autodeploy, select `main` and enable **Wait for CI**. The workflow already runs on pushes to `main`. Review deployment logs and repeat the smoke checks after each release. [Railway autodeploy and Wait for CI](https://docs.railway.com/deployments/github-autodeploys)
+- A direct US East 1 endpoint may include a cell label such as `c-16`. Keep the full hostname and confirm it against the `openasset-staging` → `production` → `neondb` selection in Neon Connect. Use the `neondb_owner` role for the initial administrative check. [Neon cell identifiers](https://neon.com/blog/may-june-recap)
+- Check DNS and TCP reachability to port 5432 before changing credentials. Distinguish a certificate or channel-binding failure from a rejected login. Verify the client socket's certificate and hostname because a server-side PostgreSQL SSL statistic describes the server's own connection through the proxy. Keep TLS verification enabled and use the hidden terminal prompt for the current URL. [Neon security overview](https://github.com/neondatabase/website/blob/main/content/docs/security/security-overview.md) · [Neon connection errors](https://github.com/neondatabase/website/blob/main/content/docs/connect/connection-errors.md)
+- A useful verification report includes only the endpoint, database and role, verified TLS, table counts, and migration status. Keep passwords, URLs and raw client errors out of the report.
 
-The next checkpoint is to review the CI run on PR #2 after the workflow is pushed with approval. A later staging deployment can verify the Railway image, private database connection, and hosted authentication before production.
+## 4. Create the first administrator privately
+
+The demo database already has its initial administrator. A separate read-only check verified one administrator, one linked Better Auth credential, and zero demo or inventory records. The procedure below applies when establishing a fresh database.
+
+Start with `npm run admin:bootstrap -- neon --check` in a private local terminal. Paste the verified direct URL into the hidden prompt and confirm the displayed endpoint and database. The command uses verified TLS and a read-only transaction to check database and role identity, table permissions, and User and Account counts. Both counts must be zero for a first administrator.
+
+After separate approval, use `npm run admin:bootstrap -- neon`. The command repeats the preflight, then asks for the administrator’s name, email, and password through hidden prompts. Use a unique password from your password manager. The command creates the administrator and Better Auth credential together in a serializable transaction and refuses a repeat. The Users screen can manage later accounts.
+
+If bootstrap fails, keep the reported phase and code, such as `credential/P2028`. The code is safe to share. Check the User and Account counts before authorizing a retry, especially after an ambiguous connection failure.
+
+The bootstrap creates only the first named administrator. Public signup stays disabled. The existing demo seed remains restricted to opt-in local development, and no build or hosted command runs it. Local demo records and accounts stay in WSL.
+
+## 5. Deploy and verify after approval
+
+1. Review the staged release on `feature/vercel-neon-deployment`. After approval, commit and push that branch and open a pull request into `main` once authorized. Verify both the feature push and pull request CI checks before requesting merge approval. Verify `main` CI after merging.
+2. Import or link the GitHub repository under the personal Vercel Hobby account after deployment is approved. An import can trigger the first deployment. Select the settings in section 2. Use the canonical Production domain for `BETTER_AUTH_URL` and scope all three variables to Production. Redeploy the reviewed revision if the production domain or variables change. [Vercel project configuration](https://vercel.com/docs/project-configuration/vercel-json) · [Vercel variable scopes](https://vercel.com/docs/environment-variables)
+3. Open the canonical HTTPS `/login` URL. Confirm anonymous dashboard access redirects to login. Sign in with the new hosted account, reload, open Dashboard, Assets, and Assignments, and sign out. Use fictional records for the demo. Hosted Neon connectivity, TLS negotiation, and Vercel deployment behavior still need this later smoke test.
+4. Before future schema changes, check the Neon project's restore window and rehearse a restore to a separate branch. Review the SQL and retain a private backup when appropriate. A Vercel rollback changes the app revision. Restore or repair the database separately if a migration caused a data issue. [Neon branching and restore](https://neon.com/docs/introduction/branching)
+
+For future updates, develop locally, run the tests, commit to a feature branch, and push for PR review. Wait for GitHub CI, then merge and deploy the reviewed revision with approval. For schema changes, inspect the SQL, rehearse it on a disposable database, and use the verified direct Neon endpoint for the approved migration. Keep the old app revision compatible during the rollout where practical. Monitor Vercel build and function usage plus Neon compute, storage, and network usage. Keep the project on its free plans and allow for an initial connection delay after Neon compute suspends. [Vercel Hobby usage](https://vercel.com/docs/plans/hobby) · [Neon Free monitoring](https://neon.com/blog/how-to-make-the-most-of-neons-free-plan)
+
+## Release notes
+
+- Step 86 passed Prisma generation and validation, TypeScript, ESLint, credential-free Preview and Production builds, and all 14 tests. PostgreSQL integration used a disposable schema-only copy. Local tests also verified the Prisma target guards and hidden migration and administrator prompts. Neon and hosted Vercel remain untested.
+- Railway’s root configuration is archived in [railway.toml](archive/railway.toml) alongside the [historical Railway guide](archive/RAILWAY_DEPLOYMENT.md). The repository root no longer contains its pre-deploy hook. Existing GitHub CI continues to use disposable PostgreSQL.
+- Prisma CLI, Client, and the PostgreSQL adapter remain at `7.10.1`. The scoped Effect `3.22.1` override remains in the lockfile. The previous production audit found zero vulnerabilities. The full audit reported seven moderate development entries tied to `minimatch`. [Effect advisory](https://github.com/Effect-TS/effect/security/advisories/GHSA-7589-6fvf-x4pw)
